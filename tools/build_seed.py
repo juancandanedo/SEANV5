@@ -62,6 +62,21 @@ for r in cob.itertuples():
                        tipo_pago=clean(r.TIPO_PAGO), notas=clean(r.NOTAS),
                        imagen=None if img in (None, "XXX") else img))
 
+# desgloses: créditos (pedidos de libros) y pagos hechos a SEAN Internacional (hoja DESGLOSES; opcional)
+desgloses = []
+try:
+    des = load("DESGLOSES")
+except IndexError:
+    des = None
+if des is not None:
+    for r in des.to_dict('records'):
+        img = clean(r.get('IMAGEN'))
+        desgloses.append(dict(id=str(r['ID_DESGLOSE']).replace(".0", ""), fecha=pd.to_datetime(r['FECHA']).strftime("%Y-%m-%d"),
+                              descripcion=clean(r['DESCRIPCION']),
+                              debe=float(r['DEBE']) if pd.notna(r['DEBE']) else 0.0,
+                              pago=float(r['PAGOS']) if pd.notna(r['PAGOS']) else 0.0,
+                              imagen=img))
+
 # grupos: se deducen del código (año + curso + tutor); salón y horario se asignan luego en la app
 gmap = {}
 for c in cursos:
@@ -70,7 +85,7 @@ for c in cursos:
 grupos = list(gmap.values())
 
 out = dict(asistencia=[], grupos=grupos, estudiantes=estudiantes, tutores=tutores, salones=salones, niveles=niveles, tipos_pago=tipos_pago,
-           cursos=cursos, notas=notas, cobros=cobros)
+           cursos=cursos, notas=notas, cobros=cobros, desgloses=desgloses)
 os.makedirs("seed", exist_ok=True)
 json.dump(out, open("seed/seed.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 print({k: len(v) for k, v in out.items()})

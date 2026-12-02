@@ -5,12 +5,12 @@ import seed from "../../seed/seed.json" with { type: "json" };
 
 export const config = { path: "/api/*" };
 
-const COLS = ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "notas", "asistencia", "cobros"];
+const COLS = ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "notas", "asistencia", "cobros", "desgloses"];
 const ROLES = ["admin", "tesoreria", "tutor"];
 // Permisos por rol: lectura / escritura
 const PERM = {
   admin: { read: COLS, write: COLS },
-  tesoreria: { read: ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "cobros"], write: ["cobros"] },
+  tesoreria: { read: ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "cobros", "desgloses"], write: ["cobros", "desgloses"] },
   tutor: { read: ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "notas", "asistencia"], write: ["notas"] },
 };
 const DEFAULT_SETTINGS = { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios" };
@@ -24,7 +24,14 @@ const str = (v) => (v === undefined || v === null || String(v).trim() === "" ? n
 const req_ = (v, name) => { const s = str(v); if (!s) throw fail(400, `${name} es obligatorio`); return s; };
 
 // ---------- acceso a colecciones ----------
-const getCol = (c) => (c === "grupos" ? ensureGrupos() : readKey("col_" + c, []));
+const getCol = (c) => (c === "grupos" ? ensureGrupos() : c === "desgloses" ? ensureDesgloses() : readKey("col_" + c, []));
+// Migración perezosa: instalaciones previas no tienen "desgloses"; se cargan una vez desde la semilla (hoja DESGLOSES de AppSheet).
+async function ensureDesgloses() {
+  const d = await readKey("col_desgloses", null);
+  if (d) return d;
+  await store().setJSON("col_desgloses", seed.desgloses ?? [], { onlyIfNew: true });
+  return readKey("col_desgloses", []);
+}
 // Migración perezosa: si la colección "grupos" no existe (instalaciones previas), se deduce de las inscripciones.
 async function ensureGrupos() {
   const g = await readKey("col_grupos", null);
@@ -129,6 +136,17 @@ async function normalize(col, body, existing) {
         libro = n.libro;
       }
       return { id: b.id, fecha, estudiante_id, libro, nivel_id, debe, pago, tipo_pago: pago > 0 ? tipo_pago : null, notas: str(b.notas), imagen: str(b.imagen) };
+    }
+    case "desgloses": { // cuenta con SEAN Internacional: DEBE = pedido/cargo de SEAN, PAGO = abono o crédito a favor
+      const fecha = req_(b.fecha, "Fecha");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw fail(400, "Fecha inválida");
+      const descripcion = req_(b.descripcion, "Descripción");
+      const debe = b.debe === "" || b.debe == null ? 0 : num(b.debe, "Debe");
+      const pago = b.pago === "" || b.pago == null ? 0 : num(b.pago, "Pago");
+      if (debe < 0 || pago < 0) throw fail(400, "Los montos no pueden ser negativos");
+      if (debe === 0 && pago === 0) throw fail(400, "Indica un monto en DEBE (pedido) o en PAGO");
+      if (debe > 0 && pago > 0) throw fail(400, "Un movimiento es un cargo (DEBE) o un pago, no ambos");
+      return { id: b.id, fecha, descripcion, debe, pago, imagen: str(b.imagen) };
     }
   }
   throw fail(404, "Colección desconocida");
@@ -394,6 +412,7 @@ export default async function handler(req) {
       if (!perm.write.includes(col)) throw fail(403, "Sin permiso para modificar " + col);
       const key = "col_" + col;
       if (col === "grupos") await ensureGrupos();
+      if (col === "desgloses") await ensureDesgloses();
 
       // un tutor solo puede tocar notas de sus propios cursos
       const tutorGuard = async (cursoId) => {
