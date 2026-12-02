@@ -13,7 +13,8 @@ const PERM = {
   tesoreria: { read: ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "cobros", "desgloses"], write: ["cobros", "desgloses"] },
   tutor: { read: ["estudiantes", "tutores", "salones", "niveles", "tipos_pago", "grupos", "cursos", "notas", "asistencia"], write: ["notas"] },
 };
-const DEFAULT_SETTINGS = { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios" };
+const WA_DEFAULT = "Hola {nombre}, te escribimos de {programa}. Tu saldo pendiente es de {saldo}. ¡Gracias!";
+const DEFAULT_SETTINGS = { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios", mensaje_whatsapp: WA_DEFAULT };
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
@@ -261,7 +262,10 @@ export default async function handler(req) {
     if (parts[0] === "settings") {
       if (method === "GET") return json({ ...DEFAULT_SETTINGS, ...(await readKey("settings", {})) });
       if (user.rol !== "admin") throw fail(403, "Solo el administrador");
-      const s = { nota_minima: num(body.nota_minima, "Nota mínima"), precio_libro: num(body.precio_libro, "Precio del libro"), nombre_programa: req_(body.nombre_programa, "Nombre") };
+      const prev = { ...DEFAULT_SETTINGS, ...(await readKey("settings", {})) };
+      const wa = body.mensaje_whatsapp === undefined ? prev.mensaje_whatsapp : String(body.mensaje_whatsapp ?? "").replace(/\r\n/g, "\n").trim() || WA_DEFAULT;
+      if (wa.length > 1500) throw fail(400, "El mensaje de WhatsApp no puede pasar de 1500 caracteres");
+      const s = { nota_minima: num(body.nota_minima, "Nota mínima"), precio_libro: num(body.precio_libro, "Precio del libro"), nombre_programa: req_(body.nombre_programa, "Nombre"), mensaje_whatsapp: wa };
       await store().setJSON("settings", s);
       return json(s);
     }

@@ -1,4 +1,4 @@
-import { S, esc, $, $$, api, col, cols, idx, invalidate, money, fdate, today, pct, norm, libroLabel, can, toast, modal, formModal, confirmBox, table, bindTables, exportXlsx, imgName, imgUrl, newImgName, compressImage, uploadImage, saldoPorEstudiante, calcRegistro, saldoPill, notaPct, aprobado, resultPill } from "./lib.js";
+import { S, esc, $, $$, api, col, cols, idx, invalidate, money, fdate, today, pct, norm, libroLabel, can, toast, modal, formModal, confirmBox, table, bindTables, exportXlsx, imgName, imgUrl, newImgName, compressImage, uploadImage, saldoPorEstudiante, calcRegistro, saldoPill, notaPct, aprobado, resultPill, WA_DEFAULT, WA_VARS, waVars, waTexto, waLink } from "./lib.js";
 
 const head = (title, sub = "", actions = "") => `<div class="head"><div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${actions}</div></div>`;
 const kpi = (l, v, n = "") => `<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
@@ -88,7 +88,8 @@ async function ficha(id) {
     const nt = d.notas ? idx(d.notas, "curso_reg_id") : null;
     html += `<h3 style="margin:1rem 0 .6rem">Cursos${nt ? " y notas" : ""}</h3>${table("ficha-cur", [{ k: "anio", t: "Año" }, { k: "curso", t: "Curso" }, { k: "grupo", t: "Grupo" }, { k: "tutor", t: "Tutor", render: (c) => esc(tMap[c.tutor_id]?.nombre || c.tutor_id) }, ...(nt ? [{ k: "n", t: "Nota", num: true, render: (c) => (nt[c.id] ? `${nt[c.id].nota}/${nt[c.id].total} · ${pct(notaPct(nt[c.id]))}` : '<span class="pill mute">pendiente</span>') }, { k: "r", t: "", render: (c) => (nt[c.id] ? resultPill(nt[c.id]) : "") }] : [])], cur, { pageSize: 500 })}`;
   }
-  const m = modal("Ficha del estudiante", html + `<div class="actions noprint" style="justify-content:flex-end;margin-top:1rem"><button class="btn" id="prt">Imprimir / PDF</button></div>`, { wide: true, onClose: () => { if (location.hash.startsWith("#/estudiantes/")) history.replaceState(null, "", "#/estudiantes"); } });
+  const waL = d.cobros ? waLink(e, saldoPorEstudiante(d.cobros.filter((c) => c.estudiante_id === id))[id] || {}) : "";
+  const m = modal("Ficha del estudiante", html + `<div class="actions noprint" style="justify-content:flex-end;margin-top:1rem">${waL ? `<a class="btn" target="_blank" rel="noopener" href="${esc(waL)}" title="Enviar estado de cuenta por WhatsApp">Enviar por WhatsApp</a>` : ""}<button class="btn" id="prt">Imprimir / PDF</button></div>`, { wide: true, onClose: () => { if (location.hash.startsWith("#/estudiantes/")) history.replaceState(null, "", "#/estudiantes"); } });
   $("#prt", m.el).onclick = () => { document.body.classList.add("printing"); window.print(); };
   m.el.addEventListener("click", (ev) => {
     const bt = ev.target.closest("[data-fimg]"); if (!bt || !d.cobros) return;
@@ -372,8 +373,8 @@ export async function reportes(root) {
       const { cobros, estudiantes } = await cols("cobros", "estudiantes");
       const sal = saldoPorEstudiante(cobros);
       const rows = estudiantes.filter((e) => sal[e.id]?.saldo > 0.004).map((e) => ({ e, ...sal[e.id] })).sort((a, b) => b.saldo - a.saldo);
-      const wa = (e, saldo) => { const t = (e.telefono || "").replace(/\D/g, ""); if (t.length !== 8 || !["PANAMA", "VACAMONTE", "TUTOR"].includes(e.sede)) return ""; return ` <a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/507${t}?text=${encodeURIComponent(`Hola ${e.nombre.split(" ")[0]}, te escribimos de ${S.settings.nombre_programa}. Tu saldo pendiente es de ${money(saldo)}. ¡Gracias!`)}">WhatsApp</a>`; };
-      pane.innerHTML = `<div class="actions" style="margin-bottom:.8rem"><button class="btn" id="exp">Exportar Excel</button></div>` + table("morosos", [{ k: "id", t: "ID", sort: (r) => r.e.id, render: (r) => esc(r.e.id) }, { k: "n", t: "Estudiante", sort: (r) => r.e.nombre, render: (r) => `<a href="#/estudiantes/${esc(r.e.id)}">${esc(r.e.nombre)}</a>` }, { k: "sede", t: "Sede", sort: (r) => r.e.sede || "", render: (r) => esc(r.e.sede || "") }, { k: "debe", t: "Cargado", num: true, render: (r) => money(r.debe) }, { k: "pago", t: "Pagado", num: true, render: (r) => money(r.pago) }, { k: "saldo", t: "Saldo", num: true, render: (r) => `<span class="pos">${money(r.saldo)}</span>` }, { k: "up", t: "Último pago", sort: (r) => r.ultimoPago || "", render: (r) => fdate(r.ultimoPago) || "—" }, { k: "_", t: "", nosort: true, render: (r) => wa(r.e, r.saldo) }], rows, { defaultSort: { k: "saldo", dir: -1 }, footer: `Total por cobrar <b>${money(sum(rows, (r) => r.saldo))}</b>`, empty: "Nadie tiene saldo pendiente" });
+      const wa = (r) => { const l = waLink(r.e, r); return l ? ` <a class="btn sm" target="_blank" rel="noopener" href="${esc(l)}" title="Enviar estado de cuenta por WhatsApp">WhatsApp</a>` : ""; };
+      pane.innerHTML = `<div class="actions" style="margin-bottom:.8rem"><button class="btn" id="exp">Exportar Excel</button></div>` + table("morosos", [{ k: "id", t: "ID", sort: (r) => r.e.id, render: (r) => esc(r.e.id) }, { k: "n", t: "Estudiante", sort: (r) => r.e.nombre, render: (r) => `<a href="#/estudiantes/${esc(r.e.id)}">${esc(r.e.nombre)}</a>` }, { k: "sede", t: "Sede", sort: (r) => r.e.sede || "", render: (r) => esc(r.e.sede || "") }, { k: "debe", t: "Cargado", num: true, render: (r) => money(r.debe) }, { k: "pago", t: "Pagado", num: true, render: (r) => money(r.pago) }, { k: "saldo", t: "Saldo", num: true, render: (r) => `<span class="pos">${money(r.saldo)}</span>` }, { k: "up", t: "Último pago", sort: (r) => r.ultimoPago || "", render: (r) => fdate(r.ultimoPago) || "—" }, { k: "_", t: "", nosort: true, render: (r) => wa(r) }], rows, { defaultSort: { k: "saldo", dir: -1 }, footer: `Total por cobrar <b>${money(sum(rows, (r) => r.saldo))}</b>`, empty: "Nadie tiene saldo pendiente" });
       $("#exp", root).onclick = () => exportXlsx("morosos", rows.map((r) => ({ ID: r.e.id, Estudiante: r.e.nombre, Sede: r.e.sede, Teléfono: r.e.telefono, Email: r.e.email, Cargado: r.debe, Pagado: r.pago, Saldo: r.saldo, "Último pago": r.ultimoPago })), "Morosos");
     } else if (f.tab === "secuencial") {
       await secuencial(pane, f);
@@ -522,7 +523,21 @@ export async function usuarios(root) {
     if (b.id === "new") form();
     if (b.dataset.edit) form(users.find((x) => x.id === b.dataset.edit));
     if (b.dataset.del) confirmBox("¿Eliminar este usuario?", async () => { await api("users/" + b.dataset.del, "DELETE"); toast("Eliminado"); await usuarios(root); });
-    if (b.id === "cfg") formModal({ title: "Ajustes del programa", values: S.settings, fields: [{ name: "nombre_programa", label: "Nombre del programa", required: true }, { name: "nota_minima", label: "Nota mínima para aprobar (%)", type: "number", min: 0, max: 100, step: "0.1", required: true }, { name: "precio_libro", label: "Precio estándar por libro ($)", type: "number", min: 0, step: "0.01", required: true }], onSubmit: async (v, m) => { S.settings = await api("settings", "PUT", v); m.close(); toast("Ajustes guardados"); } });
+    if (b.id === "cfg") ajustes();
+  };
+  const ajustes = () => {
+    const ej = { e: { id: "PAN-001", nombre: "María José Pérez", sede: "PANAMA" }, s: { debe: 75, pago: 25, ultimoPago: today() } };
+    const m = formModal({ title: "Ajustes del programa", wide: true, values: { ...S.settings, mensaje_whatsapp: S.settings.mensaje_whatsapp || WA_DEFAULT }, fields: [{ name: "nombre_programa", label: "Nombre del programa", required: true }, { name: "nota_minima", label: "Nota mínima para aprobar (%)", type: "number", min: 0, max: 100, step: "0.1", required: true }, { name: "precio_libro", label: "Precio estándar por libro ($)", type: "number", min: 0, step: "0.01", required: true }, { name: "mensaje_whatsapp", label: "Mensaje de WhatsApp del estado de cuenta", type: "textarea", rows: 5, maxlength: 1500, hint: "Se usa en el botón WhatsApp de Reportes → Morosos y en la ficha del estudiante. Toca una variable para insertarla donde está el cursor." }],
+      extra: `<div class="wa-vars">${WA_VARS.map(([k, t]) => `<button type="button" class="btn sm" data-var="${k}" title="${esc(t)}">{${k}}</button>`).join("")}<button type="button" class="btn sm" id="wa-reset">Restaurar mensaje original</button></div><div class="wa-prev"><small>Vista previa (estudiante de ejemplo)</small><div id="wa-prev"></div></div>`,
+      onSubmit: async (v, mm) => { S.settings = await api("settings", "PUT", v); mm.close(); toast("Ajustes guardados"); } });
+    const ta = $("textarea[name=mensaje_whatsapp]", m.el), prev = $("#wa-prev", m.el), prog = $("input[name=nombre_programa]", m.el);
+    const upd = () => { prev.textContent = waTexto({ ...waVars(ej.e, ej.s), programa: prog.value }, ta.value); };
+    ta.addEventListener("input", upd); prog.addEventListener("input", upd); upd();
+    m.el.addEventListener("click", (ev) => {
+      const vb = ev.target.closest("[data-var]");
+      if (vb) { const ins = `{${vb.dataset.var}}`, a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + ins + ta.value.slice(z); ta.focus(); ta.setSelectionRange(a + ins.length, a + ins.length); upd(); }
+      if (ev.target.closest("#wa-reset")) { ta.value = WA_DEFAULT; upd(); }
+    });
   };
 }
 

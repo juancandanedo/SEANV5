@@ -60,6 +60,13 @@ r = await call("a", "DELETE", "/api/data/estudiantes/PAN-001"); assert.equal(r.s
 r = await call("a", "POST", "/api/data/estudiantes", { nombre: "Nuevo Estudiante", sede: "PANAMA" }); assert.equal(r.d.id, "PAN-064"); ok("ID autogenerado");
 r = await call("a", "POST", "/api/data/cursos", { estudiante_id: "PAN-064", grupo: "malformato" }); assert.equal(r.s, 400);
 r = await call("a", "PUT", "/api/settings", { nota_minima: 75, precio_libro: 25, nombre_programa: "Seminarios" }); assert.equal(r.d.nota_minima, 75);
+assert.match(r.d.mensaje_whatsapp, /\{saldo\}/); // sin enviar el mensaje se conserva el anterior (o el original)
+r = await call("a", "PUT", "/api/settings", { nota_minima: 75, precio_libro: 25, nombre_programa: "Seminarios", mensaje_whatsapp: "Saludos {nombre}: debes {saldo}" }); assert.equal(r.d.mensaje_whatsapp, "Saludos {nombre}: debes {saldo}");
+r = await call("a", "PUT", "/api/settings", { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios" }); assert.equal(r.d.mensaje_whatsapp, "Saludos {nombre}: debes {saldo}");
+r = await call("a", "GET", "/api/session"); assert.equal(r.d.settings.mensaje_whatsapp, "Saludos {nombre}: debes {saldo}");
+r = await call("a", "PUT", "/api/settings", { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios", mensaje_whatsapp: "x".repeat(1501) }); assert.equal(r.s, 400);
+r = await call("a", "PUT", "/api/settings", { nota_minima: 80, precio_libro: 25, nombre_programa: "Seminarios", mensaje_whatsapp: "  " }); assert.match(r.d.mensaje_whatsapp, /\{saldo\}/); ok("mensaje de WhatsApp configurable");
+r = await call("a", "PUT", "/api/settings", { nota_minima: 75, precio_libro: 25, nombre_programa: "Seminarios" });
 r = await call("a", "POST", "/api/password", { actual: "clave12345", nueva: "otraclave99" }); assert.equal(r.s, 200);
 r = await call("b", "POST", "/api/login", { usuario: "juancarlos", password: "otraclave99" }); assert.equal(r.s, 200); ok("cambio de contraseña");
 // concurrencia

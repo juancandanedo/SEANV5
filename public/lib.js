@@ -1,6 +1,18 @@
 // Utilidades compartidas: API, formato, modales, tablas, exportación
 export const S = { user: null, settings: { nota_minima: 70, precio_libro: 25, nombre_programa: "Seminarios" }, cache: {} };
 
+/* ---- Mensaje de WhatsApp del estado de cuenta (plantilla editable en Ajustes) ---- */
+export const WA_DEFAULT = "Hola {nombre}, te escribimos de {programa}. Tu saldo pendiente es de {saldo}. ¡Gracias!";
+export const WA_VARS = [["nombre", "Primer nombre"], ["nombre_completo", "Nombre completo"], ["id", "ID del estudiante"], ["sede", "Sede"], ["saldo", "Saldo pendiente"], ["cargado", "Total cargado"], ["pagado", "Total pagado"], ["ultimo_pago", "Fecha del último pago"], ["fecha", "Fecha de hoy"], ["programa", "Nombre del programa"]];
+// e: estudiante; s: { debe, pago, ultimoPago }
+export const waVars = (e, s = {}) => ({ nombre: (e.nombre || "").trim().split(/\s+/)[0], nombre_completo: e.nombre || "", id: e.id || "", sede: e.sede || "", saldo: money((s.debe || 0) - (s.pago || 0)), cargado: money(s.debe), pagado: money(s.pago), ultimo_pago: s.ultimoPago ? fdate(s.ultimoPago) : "sin pagos", fecha: fdate(today()), programa: S.settings.nombre_programa || "" });
+export const waTexto = (vars, tpl = S.settings.mensaje_whatsapp) => (tpl || WA_DEFAULT).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+// Número internacional para wa.me según la sede: Panamá 507 + 8 dígitos, Nicaragua 505 + 8, EE. UU. 1 + 10.
+// Si el teléfono ya trae el código de país (11 dígitos o más) se usa tal cual. Devuelve "" si no se puede armar.
+const WA_PAIS = { NICARAGUA: ["505", 8], "ESTADOS UNIDOS": ["1", 10] };
+export const waNumero = (tel, sede) => { const t = String(tel || "").replace(/\D/g, ""); if (t.length >= 11) return t; const [cc, len] = WA_PAIS[sede] || (["PANAMA", "VACAMONTE", "TUTOR", "", null, undefined].includes(sede) ? ["507", 8] : [null]); return cc && t.length === len ? cc + t : ""; };
+export const waLink = (e, s) => { const n = waNumero(e.telefono, e.sede); return n ? `https://wa.me/${n}?text=${encodeURIComponent(waTexto(waVars(e, s)))}` : ""; };
+
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -60,7 +72,7 @@ function fieldHtml(f, v) {
   let input;
   if (f.type === "select") {
     input = `<select name="${f.name}"${req}${dis}>${f.blank !== false ? `<option value="">${esc(f.blank || "—")}</option>` : ""}${f.options.map((o) => `<option value="${esc(o.v)}" ${String(o.v) === String(val) ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select>`;
-  } else if (f.type === "textarea") input = `<textarea name="${f.name}" rows="2"${req}${dis}>${esc(val)}</textarea>`;
+  } else if (f.type === "textarea") input = `<textarea name="${f.name}" rows="${f.rows || 2}"${f.maxlength ? ` maxlength="${f.maxlength}"` : ""}${req}${dis}>${esc(val)}</textarea>`;
   else input = `<input name="${f.name}" type="${f.type || "text"}"${f.accept ? ` accept="${f.accept}"` : ""}${f.type === "file" ? "" : ` value="${esc(val)}"`}${f.step ? ` step="${f.step}"` : ""}${f.min !== undefined ? ` min="${f.min}"` : ""}${f.max !== undefined ? ` max="${f.max}"` : ""}${f.autocomplete ? ` autocomplete="${f.autocomplete}"` : ""}${req}${dis}>`;
   return `<div class="field"><label>${esc(f.label)}${f.required ? " *" : ""}</label>${input}${f.hint ? `<small>${esc(f.hint)}</small>` : ""}</div>`;
 }
