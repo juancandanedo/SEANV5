@@ -150,7 +150,7 @@ export async function cobros(root) {
     });
   };
   $("#newp", root).onclick = () => form(null, "pago");
-  $("#imp", root).onclick = () => importer(d.cobros, eMap);
+  $("#imp", root).onclick = () => importer(d.cobros, "ENTRADAS_Images", "los cobros");
   $("#newc", root).onclick = () => form(null, "cargo");
   $("#exp", root).onclick = () => exportXlsx("cobros", filtered().map((c) => ({ Fecha: c.fecha, ID: c.estudiante_id, Estudiante: eMap[c.estudiante_id]?.nombre, Libro: c.libro, Cargo: c.debe || "", Pago: c.pago || "", "Tipo de pago": c.tipo_pago || "", Notas: c.notas || "" })), "Cobros");
   root.onclick = (ev) => {
@@ -159,6 +159,111 @@ export async function cobros(root) {
     if (b.dataset.img) { const c = d.cobros.find((x) => x.id === b.dataset.img); const m = modal(`Comprobante · ${eMap[c.estudiante_id]?.nombre || ""} · ${fdate(c.fecha)}`, `<div style="text-align:center"><img alt="Comprobante" src="${imgUrl(c.imagen)}" style="max-width:100%;max-height:70vh;border-radius:8px"><p class="empty hidden">Esta imagen aún no se ha cargado. Usa «Importar comprobantes».</p></div><p style="color:var(--muted);font-size:.85rem;margin-top:.6rem">${money(c.pago || c.debe)} · ${esc(imgName(c.imagen))}</p>`, { wide: true }); const im = $("img", m.el); im.onerror = () => { im.classList.add("hidden"); $(".empty", m.el).classList.remove("hidden"); }; }
     if (b.dataset.del) { const c = d.cobros.find((x) => x.id === b.dataset.del); confirmBox(`¿Eliminar este movimiento de ${eMap[c.estudiante_id]?.nombre} (${fdate(c.fecha)}, ${money(c.debe || c.pago)})?`, async () => { await api("data/cobros/" + c.id, "DELETE"); invalidate("cobros"); toast("Eliminado"); await cobros(root); }); }
   };
+}
+
+/* ======================= DESGLOSES (cuenta con SEAN Internacional) ======================= */
+// Pedidos de libros / cargos de SEAN (DEBE) y pagos o créditos a favor (PAGO), con saldo acumulado.
+const desgOrden = (a, b) => a.fecha.localeCompare(b.fecha) || (a._i ?? 0) - (b._i ?? 0);
+export function saldosDesglose(rows) {
+  let s = 0;
+  return rows.map((r, i) => ({ ...r, _i: i })).sort(desgOrden).map((r) => { s = Math.round((s + (r.debe || 0) - (r.pago || 0)) * 100) / 100; return { ...r, saldo: s }; });
+}
+export async function desgloses(root) {
+  const d = await cols("desgloses");
+  const all = saldosDesglose(d.desgloses);
+  const f = { q: "", mov: "", desde: "", hasta: "" };
+  const filtered = () => all.filter((r) => (!f.q || norm(r.descripcion).includes(norm(f.q))) && (!f.mov || (f.mov === "pago" ? r.pago > 0 : r.debe > 0)) && (!f.desde || r.fecha >= f.desde) && (!f.hasta || r.fecha <= f.hasta));
+  const totDebe = sum(all, (r) => r.debe), totPago = sum(all, (r) => r.pago), saldo = Math.round((totDebe - totPago) * 100) / 100;
+  const render = () => {
+    const rows = filtered();
+    const cs = [
+      { k: "fecha", t: "Fecha", sort: (r) => r.fecha + String(r._i).padStart(6, "0"), render: (r) => fdate(r.fecha) },
+      { k: "descripcion", t: "Descripción", wrap: true },
+      { k: "debe", t: "Debe (pedido)", num: true, render: (r) => (r.debe ? money(r.debe) : "") },
+      { k: "pago", t: "Pago / crédito", num: true, render: (r) => (r.pago ? `<span class="neg">${money(r.pago)}</span>` : "") },
+      { k: "saldo", t: "Saldo", num: true, sort: (r) => r.fecha + String(r._i).padStart(6, "0"), render: (r) => `<b>${money(r.saldo)}</b>` },
+      { k: "img", t: "Imagen", sort: (r) => (r.imagen ? 1 : 0), render: (r) => (r.imagen ? `<button class="btn sm" data-img="${esc(r.id)}" title="Ver imagen">📎</button>` : "") },
+      { k: "_", t: "", nosort: true, render: (r) => `<button class="btn sm" data-edit="${esc(r.id)}">Editar</button> <button class="btn sm danger" data-del="${esc(r.id)}">✕</button>` },
+    ];
+    $("#tbl", root).innerHTML = table("desg", cs, rows, { defaultSort: { k: "fecha", dir: 1 }, footer: `Debe <b>${money(sum(rows, (r) => r.debe))}</b> · Pagos <b>${money(sum(rows, (r) => r.pago))}</b>` });
+  };
+  root.innerHTML = head("Desgloses", "Pedidos, créditos y pagos a SEAN Internacional", `<button class="btn" id="pdf">Generar PDF</button><button class="btn" id="exp">Exportar Excel</button><button class="btn" id="imp">Importar imágenes</button><button class="btn" id="newd">+ Pedido / cargo</button><button class="btn primary" id="newp">+ Pago a SEAN</button>`) +
+    `<div class="cards">${kpi("Total pedidos (debe)", money(totDebe), `${all.filter((r) => r.debe > 0).length} movimientos`)}${kpi("Total pagado / créditos", money(totPago), `${all.filter((r) => r.pago > 0).length} movimientos`)}${kpi("Saldo con SEAN", saldo > 0.004 ? `<span class="pos">${money(saldo)}</span>` : saldo < -0.004 ? `<span class="neg">${money(saldo)}</span>` : money(0), saldo > 0.004 ? "Pendiente por pagar" : saldo < -0.004 ? "A favor" : "Al día")}</div>` +
+    `<div class="filters"><input class="grow" id="q" placeholder="Buscar descripción…"><select id="mov"><option value="">Pedidos y pagos</option><option value="pago">Solo pagos / créditos</option><option value="cargo">Solo pedidos</option></select><label class="dl">Desde <input type="date" id="desde"></label><label class="dl">Hasta <input type="date" id="hasta"></label></div><div id="tbl"></div>`;
+  render();
+  for (const k of ["q", "mov", "desde", "hasta"]) $("#" + k, root).addEventListener(k === "q" ? "input" : "change", (e) => { f[k] = e.target.value; render(); });
+  bindTables(root, render);
+  const form = (r, tipo = "pago") => {
+    const isPago = r ? r.pago > 0 : tipo === "pago";
+    formModal({
+      title: r ? "Editar movimiento" : isPago ? "Registrar pago a SEAN" : "Registrar pedido / cargo",
+      values: r ? { ...r, tipo: isPago ? "pago" : "cargo", monto: isPago ? r.pago : r.debe } : { tipo, fecha: today() },
+      fields: [
+        { name: "tipo", label: "Movimiento", type: "select", blank: false, options: [{ v: "pago", t: "Pago o crédito a favor (PAGO)" }, { v: "cargo", t: "Pedido de libros / cargo (DEBE)" }] },
+        { name: "fecha", label: "Fecha", type: "date", required: true },
+        { name: "monto", label: "Monto ($)", type: "number", step: "0.01", min: "0.01", required: true },
+        { name: "descripcion", label: "Descripción", type: "textarea", required: true, hint: "Ej.: PEDIDO 5 (40L#3 + 10L#5) @ 20$ C.U. · ABONO PEDIDO 5" },
+        { name: "archivo", label: r?.imagen ? "Reemplazar imagen" : "Imagen (factura o comprobante)", type: "file", accept: "image/*", hint: "Opcional; se reduce automáticamente." },
+      ],
+      onSubmit: async (v, m) => {
+        let imagen = r?.imagen;
+        if (v.archivo && v.archivo.size > 0) { const name = newImgName(); await uploadImage(name, await compressImage(v.archivo)); imagen = "DESGLOSES_Images/" + name; }
+        const body = { fecha: v.fecha, descripcion: v.descripcion, imagen, debe: v.tipo === "cargo" ? v.monto : 0, pago: v.tipo === "pago" ? v.monto : 0 };
+        r ? await api("data/desgloses/" + encodeURIComponent(r.id), "PUT", body) : await api("data/desgloses", "POST", body);
+        invalidate("desgloses"); m.close(); toast("Movimiento guardado"); await desgloses(root);
+      },
+    });
+  };
+  $("#newp", root).onclick = () => form(null, "pago");
+  $("#newd", root).onclick = () => form(null, "cargo");
+  $("#imp", root).onclick = () => importer(d.desgloses, "DESGLOSES_Images", "los desgloses");
+  $("#pdf", root).onclick = () => pdfDesglose(all, filtered(), f);
+  $("#exp", root).onclick = () => exportXlsx("desgloses-sean", filtered().map((r) => ({ Fecha: r.fecha, "Descripción": r.descripcion, Debe: r.debe || "", Pago: r.pago || "", Saldo: r.saldo, Imagen: imgName(r.imagen) || "" })), "Desgloses");
+  root.onclick = (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    const r = all.find((x) => x.id === (b.dataset.edit || b.dataset.img || b.dataset.del)); if (!r) return;
+    if (b.dataset.edit) form(r);
+    if (b.dataset.img) { const m = modal(`Desglose · ${fdate(r.fecha)}`, `<div style="text-align:center"><img alt="Imagen del desglose" src="${imgUrl(r.imagen)}" style="max-width:100%;max-height:70vh;border-radius:8px"><p class="empty hidden">Esta imagen aún no se ha cargado. Usa «Importar imágenes».</p></div><p style="color:var(--muted);font-size:.85rem;margin-top:.6rem">${esc(r.descripcion)} · ${money(r.debe || r.pago)} · ${esc(imgName(r.imagen))}</p>`, { wide: true }); const im = $("img", m.el); im.onerror = () => { im.classList.add("hidden"); $(".empty", m.el).classList.remove("hidden"); }; }
+    if (b.dataset.del) confirmBox(`¿Eliminar «${r.descripcion}» (${fdate(r.fecha)}, ${money(r.debe || r.pago)})?`, async () => { await api("data/desgloses/" + encodeURIComponent(r.id), "DELETE"); invalidate("desgloses"); toast("Eliminado"); await desgloses(root); });
+  };
+}
+
+// Documento imprimible (Guardar como PDF) del desglose; respeta los filtros activos.
+function pdfDesglose(all, rows, f) {
+  if (!rows.length) return toast("No hay movimientos para el PDF", true);
+  const ord = [...rows].sort(desgOrden);
+  const prev = f.desde ? all.filter((r) => r.fecha < f.desde) : [];
+  const saldoIni = prev.length ? prev[prev.length - 1].saldo : null;
+  const saldoFin = ord[ord.length - 1].saldo;
+  const periodo = f.desde || f.hasta ? `Del ${fdate(f.desde || ord[0].fecha)} al ${fdate(f.hasta || ord[ord.length - 1].fecha)}` : "Historial completo";
+  const filtros = [f.mov === "pago" ? "Solo pagos / créditos" : f.mov === "cargo" ? "Solo pedidos" : "", f.q ? `Búsqueda: «${esc(f.q)}»` : ""].filter(Boolean).join(" · ");
+  const conImg = ord.filter((r) => r.imagen);
+  const td = 'style="padding:.35rem .5rem;border-bottom:1px solid #ddd;text-align:left"', tdn = 'style="padding:.35rem .5rem;border-bottom:1px solid #ddd;text-align:right;white-space:nowrap"';
+  const html = `<div class="pdfdoc">
+    <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.8rem"><div><h2 style="margin:0">Desglose de cuenta · SEAN Internacional</h2><div style="color:var(--muted)">${esc(S.settings.nombre_programa)} · ${periodo}${filtros ? ` · ${filtros}` : ""}</div></div><div style="text-align:right;color:var(--muted);font-size:.85rem">Generado el ${fdate(today())}<br>por ${esc(S.user.nombre)}</div></div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem"><thead><tr style="border-bottom:2px solid #333"><th ${td}>Fecha</th><th ${td}>Descripción</th><th ${tdn}>Debe (pedido)</th><th ${tdn}>Pago / crédito</th><th ${tdn}>Saldo</th></tr></thead><tbody>
+    ${saldoIni != null ? `<tr><td ${td}></td><td ${td}><i>Saldo anterior al ${fdate(f.desde)}</i></td><td ${tdn}></td><td ${tdn}></td><td ${tdn}><b>${money(saldoIni)}</b></td></tr>` : ""}
+    ${ord.map((r) => `<tr style="page-break-inside:avoid"><td ${td}>${fdate(r.fecha)}</td><td ${td}>${esc(r.descripcion)}${r.imagen ? " 📎" : ""}</td><td ${tdn}>${r.debe ? money(r.debe) : ""}</td><td ${tdn}>${r.pago ? money(r.pago) : ""}</td><td ${tdn}>${money(r.saldo)}</td></tr>`).join("")}
+    </tbody><tfoot><tr style="font-weight:700;border-top:2px solid #333"><td ${td}></td><td ${td}>Totales</td><td ${tdn}>${money(sum(ord, (r) => r.debe))}</td><td ${tdn}>${money(sum(ord, (r) => r.pago))}</td><td ${tdn}>${money(saldoFin)}</td></tr></tfoot></table></div>
+    <p style="margin:.9rem 0 0;font-size:1.05rem"><b>Saldo ${f.hasta ? `al ${fdate(f.hasta)}` : "actual"}: ${money(saldoFin)}</b> ${saldoFin > 0.004 ? "pendiente por pagar a SEAN" : saldoFin < -0.004 ? "a favor" : "(al día)"}</p>
+    <div id="pdfimgs" class="hidden">${conImg.map((r) => `<div style="page-break-before:always;text-align:center;padding-top:.5rem"><div style="text-align:left;margin-bottom:.5rem"><b>${fdate(r.fecha)} · ${esc(r.descripcion)}</b> · ${money(r.debe || r.pago)}</div><img alt="Imagen del desglose" data-src="${imgUrl(r.imagen)}" style="max-width:100%;max-height:85vh"><p class="empty hidden">Imagen no cargada (${esc(imgName(r.imagen))})</p></div>`).join("")}</div>
+  </div>
+  <div class="actions noprint" style="justify-content:space-between;align-items:center;margin-top:1rem">${conImg.length ? `<label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" id="pimg"> Incluir las ${conImg.length} imágenes (una por página)</label>` : "<span></span>"}<button class="btn primary" id="pp">Descargar / imprimir PDF</button></div>
+  <p class="noprint" style="color:var(--muted);font-size:.82rem;margin:.4rem 0 0;text-align:right">En la ventana de impresión elige «Guardar como PDF».</p>`;
+  const m = modal("PDF del desglose SEAN", html, { wide: true });
+  const chk = $("#pimg", m.el);
+  if (chk) chk.onchange = () => {
+    $("#pdfimgs", m.el).classList.toggle("hidden", !chk.checked);
+    if (chk.checked) $$("img[data-src]", m.el).forEach((im) => { im.onerror = () => { im.classList.add("hidden"); im.nextElementSibling.classList.toggle("hidden", false); }; im.src = im.dataset.src; delete im.dataset.src; });
+  };
+  $("#pp", m.el).onclick = async () => {
+    const imgs = $$("#pdfimgs:not(.hidden) img", m.el); // espera a que carguen antes de imprimir
+    await Promise.all(imgs.map((im) => (im.complete ? null : new Promise((ok) => { im.onload = ok; im.addEventListener("error", ok); setTimeout(ok, 8000); }))));
+    const t = document.title; document.title = `Desglose SEAN ${today()}`;
+    document.body.classList.add("printing"); window.print();
+    setTimeout(() => (document.title = t), 1000);
+  };
+  window.addEventListener("afterprint", () => document.body.classList.toggle("printing", false), { once: true });
 }
 
 /* ======================= NOTAS ======================= */
@@ -421,21 +526,21 @@ export async function usuarios(root) {
   };
 }
 
-/* ---- Importador masivo de comprobantes (carpeta ENTRADAS_Images de AppSheet) ---- */
-async function importer(cobros, eMap) {
-  const refs = {}; cobros.forEach((c) => { if (c.imagen) refs[imgName(c.imagen)] = c; });
+/* ---- Importador masivo de imágenes de AppSheet (carpetas ENTRADAS_Images / DESGLOSES_Images) ---- */
+async function importer(rows, carpeta, donde) {
+  const refs = {}; rows.forEach((c) => { if (c.imagen) refs[imgName(c.imagen)] = c; });
   const names = Object.keys(refs);
   const have = new Set(await api("comprobantes"));
   const pend = names.filter((n) => !have.has(n)).length;
-  const m = modal("Importar comprobantes", `<p>Hay <b>${names.length}</b> comprobantes referenciados en los cobros; <b>${names.length - pend}</b> ya están cargados y <b>${pend}</b> faltan.</p>
-    <p style="color:var(--muted)">Selecciona las fotos de la carpeta <code>ENTRADAS_Images</code> de AppSheet (puedes elegir todas con Ctrl+A). Solo se suben las que coinciden por nombre con un cobro y aún no están cargadas.</p>
+  const m = modal("Importar comprobantes", `<p>Hay <b>${names.length}</b> imágenes referenciadas en ${esc(donde)}; <b>${names.length - pend}</b> ya están cargadas y <b>${pend}</b> faltan.</p>
+    <p style="color:var(--muted)">Selecciona las fotos de la carpeta <code>${esc(carpeta)}</code> de AppSheet (puedes elegir todas con Ctrl+A). Solo se suben las que coinciden por nombre con un registro y aún no están cargadas.</p>
     <div class="field"><input type="file" id="files" accept="image/*" multiple></div><div id="sum" style="margin:.5rem 0"></div><div class="actions" style="justify-content:flex-end"><button class="btn" data-close2>Cerrar</button><button class="btn primary" id="go" disabled>Subir</button></div>`);
   $("[data-close2]", m.el).onclick = m.close;
   let todo = [];
   $("#files", m.el).onchange = (e) => {
     const sel = [...e.target.files]; const match = sel.filter((f) => refs[f.name]); const nuevos = match.filter((f) => !have.has(f.name));
     todo = nuevos;
-    $("#sum", m.el).innerHTML = `${sel.length} archivos elegidos · <b>${nuevos.length}</b> por subir · ${match.length - nuevos.length} ya cargados · ${sel.length - match.length} sin cobro asociado (se ignoran)`;
+    $("#sum", m.el).innerHTML = `${sel.length} archivos elegidos · <b>${nuevos.length}</b> por subir · ${match.length - nuevos.length} ya cargados · ${sel.length - match.length} sin registro asociado (se ignoran)`;
     $("#go", m.el).disabled = !nuevos.length;
   };
   $("#go", m.el).onclick = async (ev) => {

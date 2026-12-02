@@ -38,6 +38,14 @@ Pruebas: `node tests/api.test.mjs`
 - En *Cobros*, el botón 📎 abre el comprobante. Solo Administrador y Tesorería pueden verlos.
 - **Importar los 323 comprobantes existentes:** *Cobros → Importar comprobantes* y elige las fotos de la carpeta `ENTRADAS_Images` de AppSheet (Ctrl+A). Se asocian por nombre de archivo (ej. `137e716e.IMAGEN.142316.jpg`).
 
+## Desgloses (cuenta con SEAN Internacional)
+Módulo *Desgloses SEAN* (Administrador y Tesorería): reemplaza la tabla `DESGLOSES` de AppSheet.
+- Cada movimiento es un **pedido / cargo** de SEAN (DEBE) o un **pago / crédito a favor** (PAGO), con fecha, descripción e imagen opcional (factura o comprobante).
+- El **saldo** se calcula solo, acumulado por fecha (saldo positivo = pendiente por pagar a SEAN). Arriba se ven el total pedido, el total pagado y el saldo actual.
+- Crear, editar, eliminar, filtrar por fecha o tipo, exportar a Excel y **Generar PDF** (respeta los filtros; muestra saldo anterior si eliges «desde» y puede incluir las imágenes, una por página).
+- Los 14 movimientos de AppSheet se cargan automáticamente la primera vez que se abre el módulo (también en instalaciones ya existentes).
+- **Importar las imágenes existentes:** *Desgloses SEAN → Importar imágenes* y elige las fotos de la carpeta `DESGLOSES_Images` de AppSheet. Se asocian por nombre de archivo (ej. `4.IMAGEN.160402.jpg`).
+
 ## Recuperar contraseña de administrador
 1. En Netlify: *Site configuration → Environment variables* → agrega `RECOVERY_KEY` con un valor largo (≥ 12 caracteres). Haz un nuevo deploy.
 2. En la pantalla de login, «¿Olvidaste tu contraseña?» → usuario, nueva contraseña y la clave.

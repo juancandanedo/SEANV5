@@ -152,4 +152,18 @@ r = await call("a", "DELETE", "/api/cortes/" + c1.id); assert.equal(r.s, 409);
 r = await call("a", "DELETE", "/api/cortes/" + c2.id); assert.equal(r.s, 200);
 r = await call("a", "DELETE", "/api/data/cobros/" + late); assert.equal(r.s, 200);
 r = await call("t", "GET", "/api/cortes"); assert.equal(r.d.length, 1); ok("anular el último reporte");
+// desgloses (cuenta con SEAN Internacional)
+r = await call("a", "GET", "/api/data/desgloses"); assert.equal(r.d.length, 14);
+assert.equal(Math.round(r.d.reduce((a, x) => a + x.debe - x.pago, 0) * 100) / 100, 1031); ok("14 desgloses de la semilla, saldo 1031");
+r = await call("u", "GET", "/api/data/desgloses"); assert.equal(r.s, 403);
+r = await call("u", "POST", "/api/data/desgloses", { fecha: "2026-12-01", descripcion: "x", pago: 1 }); assert.equal(r.s, 403); ok("tutor no ve desgloses");
+r = await call("t", "POST", "/api/data/desgloses", { fecha: "2026-12-01", descripcion: "x" }); assert.equal(r.s, 400);
+r = await call("t", "POST", "/api/data/desgloses", { fecha: "2026-12-01", descripcion: "x", debe: 5, pago: 5 }); assert.equal(r.s, 400);
+r = await call("t", "POST", "/api/data/desgloses", { fecha: "2026-12-01", pago: 5 }); assert.equal(r.s, 400);
+r = await call("t", "POST", "/api/data/desgloses", { fecha: "2026-12-01", descripcion: "ABONO PEDIDO 5", pago: 500, imagen: "DESGLOSES_Images/abc.IMAGEN.1.jpg" }); assert.equal(r.s, 201); const did = r.d.id;
+r = await call("t", "PUT", "/api/data/desgloses/" + did, { pago: 531 }); assert.equal(r.d.pago, 531); assert.equal(r.d.descripcion, "ABONO PEDIDO 5");
+r = await call("t", "DELETE", "/api/data/desgloses/" + did); assert.equal(r.s, 200);
+r = await call("a", "GET", "/api/data/desgloses"); assert.equal(r.d.length, 14); ok("CRUD desgloses tesorería");
+fs.rmSync(path.join(dir, "col_desgloses.json"));
+r = await call("t", "GET", "/api/data/desgloses"); assert.equal(r.d.length, 14); ok("migración: instalación previa recibe los desgloses");
 console.log("TODO OK");
