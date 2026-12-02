@@ -42,7 +42,7 @@ Pruebas: `node tests/api.test.mjs`
 Módulo *Desgloses SEAN* (Administrador y Tesorería): reemplaza la tabla `DESGLOSES` de AppSheet.
 - Cada movimiento es un **pedido / cargo** de SEAN (DEBE) o un **pago / crédito a favor** (PAGO), con fecha, descripción e imagen opcional (factura o comprobante).
 - El **saldo** se calcula solo, acumulado por fecha (saldo positivo = pendiente por pagar a SEAN). Arriba se ven el total pedido, el total pagado y el saldo actual.
-- Crear, editar, eliminar, filtrar por fecha o tipo, y exportar a Excel.
+- Crear, editar, eliminar, filtrar por fecha o tipo, exportar a Excel y **Generar PDF** (respeta los filtros; muestra saldo anterior si eliges «desde» y puede incluir las imágenes, una por página).
 - Los 14 movimientos de AppSheet se cargan automáticamente la primera vez que se abre el módulo (también en instalaciones ya existentes).
 - **Importar las imágenes existentes:** *Desgloses SEAN → Importar imágenes* y elige las fotos de la carpeta `DESGLOSES_Images` de AppSheet. Se asocian por nombre de archivo (ej. `4.IMAGEN.160402.jpg`).
 
