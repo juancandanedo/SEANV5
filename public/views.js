@@ -332,27 +332,43 @@ async function secuencial(pane, f) {
   const pend = cobros.filter((c) => c.pago > 0 && !usados.has(c.id));
   const minPend = pend.reduce((a, c) => (!a || c.fecha < a ? c.fecha : a), null);
   const st = (f.sec ||= { desde: ultimo ? addDay(ultimo.hasta) : minPend || today(), hasta: today() });
-  const items = pend.filter((c) => c.fecha >= st.desde && c.fecha <= st.hasta).sort((a, b) => a.fecha.localeCompare(b.fecha))
-    .map((c) => ({ id: c.id, fecha: c.fecha, estudiante_id: c.estudiante_id, nombre: eMap[c.estudiante_id]?.nombre || c.estudiante_id, tipo_pago: c.tipo_pago || "—", pago: c.pago, libro: c.libro ?? null }));
-  const atrasados = pend.filter((c) => c.fecha < st.desde);
   const prox = (ultimo?.numero || 0) + 1;
+  const redraw = () => secuencial(pane, f);
+  let items = [];
+  // El formulario se dibuja una sola vez: al cambiar una fecha solo se redibuja la parte de abajo,
+  // así el campo no pierde el foco mientras el usuario escribe la fecha con el teclado.
   pane.innerHTML = `<div class="card" style="margin-bottom:1rem">
       <h2 style="margin-bottom:.4rem">Próximo reporte: N.º ${prox}</h2>
       <p style="margin:0 0 .7rem;color:var(--muted)">Cada reporte incluye solo los pagos que no salieron en un reporte anterior. ${ultimo ? `El último (N.º ${ultimo.numero}) cubrió del ${fdate(ultimo.desde)} al ${fdate(ultimo.hasta)}.` : "Aún no hay reportes generados."}</p>
-      <div class="row"><div class="field"><label>Desde</label><input type="date" id="sq-desde" value="${esc(st.desde)}"></div><div class="field"><label>Hasta</label><input type="date" id="sq-hasta" value="${esc(st.hasta)}"></div><div class="field"><label>Nota (opcional)</label><input id="sq-nota" placeholder="Ej. entregado a tesorería de la iglesia"></div></div>
-      ${atrasados.length ? `<div class="err" style="margin:.5rem 0">Hay ${atrasados.length} pago(s) sin reportar con fecha anterior al ${fdate(st.desde)} (${money(sum(atrasados, (c) => c.pago))}), probablemente registrados tarde. <button class="btn sm" id="sq-incl">Incluirlos</button></div>` : ""}
-      <div class="actions" style="margin-top:.6rem"><button class="btn primary" id="sq-gen" ${items.length ? "" : "disabled"}>Generar reporte N.º ${prox}</button><button class="btn" id="sq-exp">Exportar vista previa</button></div>
-    </div>
-    <h2 style="margin:.4rem 0 .7rem">Vista previa ${items.length ? "" : "· sin pagos nuevos en ese rango"}</h2>
+      <div class="row"><div class="field"><label>Desde</label><input type="date" id="sq-desde" min="2000-01-01" max="2100-12-31" value="${esc(st.desde)}"></div><div class="field"><label>Hasta</label><input type="date" id="sq-hasta" min="2000-01-01" max="2100-12-31" value="${esc(st.hasta)}"></div><div class="field"><label>Nota (opcional)</label><input id="sq-nota" placeholder="Ej. entregado a tesorería de la iglesia"></div></div>
+      <div id="sq-acc"></div>
+    </div><div id="sq-dyn"></div>`;
+  const body = () => {
+    items = pend.filter((c) => c.fecha >= st.desde && c.fecha <= st.hasta).sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map((c) => ({ id: c.id, fecha: c.fecha, estudiante_id: c.estudiante_id, nombre: eMap[c.estudiante_id]?.nombre || c.estudiante_id, tipo_pago: c.tipo_pago || "—", pago: c.pago, libro: c.libro ?? null }));
+    const atrasados = pend.filter((c) => c.fecha < st.desde);
+    $("#sq-acc", pane).innerHTML = `${atrasados.length ? `<div class="err" style="margin:.5rem 0">Hay ${atrasados.length} pago(s) sin reportar con fecha anterior al ${fdate(st.desde)} (${money(sum(atrasados, (c) => c.pago))}), probablemente registrados tarde. <button class="btn sm" id="sq-incl">Incluirlos</button></div>` : ""}
+      ${st.desde > st.hasta ? '<div class="err" style="margin:.5rem 0">La fecha desde es posterior a la fecha hasta.</div>' : ""}
+      <div class="actions" style="margin-top:.6rem"><button class="btn primary" id="sq-gen" ${items.length ? "" : "disabled"}>Generar reporte N.º ${prox}</button><button class="btn" id="sq-exp">Exportar vista previa</button></div>`;
+    $("#sq-dyn", pane).innerHTML = `<h2 style="margin:.4rem 0 .7rem">Vista previa ${items.length ? "" : "· sin pagos nuevos en ese rango"}</h2>
     ${items.length ? corteHtml(items, "sec-prev") : '<div class="empty card">No hay pagos sin reportar entre esas fechas.</div>'}
     <div class="card" style="margin-top:1rem"><h2 style="margin-bottom:.7rem">Reportes generados</h2>
     ${table("sec-hist", [{ k: "numero", t: "N.º", num: true }, { k: "desde", t: "Desde", render: (r) => fdate(r.desde) }, { k: "hasta", t: "Hasta", render: (r) => fdate(r.hasta) }, { k: "n", t: "Pagos", num: true }, { k: "total", t: "Total", num: true, render: (r) => money(r.total) }, { k: "creado_en", t: "Generado", render: (r) => `${fdate(r.creado_en.slice(0, 10))} · ${esc(r.creado_por || "")}` }, { k: "nota", t: "Nota", wrap: true, render: (r) => esc(r.nota || "") }, { k: "_", t: "", nosort: true, render: (r) => `<button class="btn sm" data-ver="${esc(r.id)}">Ver</button>${can("admin") && r.numero === ultimo.numero ? ` <button class="btn sm danger" data-anular="${esc(r.id)}">Anular</button>` : ""}` }], cortes, { defaultSort: { k: "numero", dir: -1 }, empty: "Aún no hay reportes" })}</div>`;
-  const redraw = () => secuencial(pane, f);
-  $("#sq-desde", pane).onchange = (e) => { st.desde = e.target.value || st.desde; redraw(); };
-  $("#sq-hasta", pane).onchange = (e) => { st.hasta = e.target.value || st.hasta; redraw(); };
-  if ($("#sq-incl", pane)) $("#sq-incl", pane).onclick = () => { st.desde = minPend; redraw(); };
-  $("#sq-exp", pane).onclick = () => exportCorte(items, `ingresos_vista_previa_${st.desde}_${st.hasta}`);
-  $("#sq-gen", pane).onclick = async (e) => {
+  };
+  // Solo se aplica una fecha completa y razonable (mientras se escribe, el año pasa por 0002, 0020, 0202…)
+  const okDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31";
+  for (const k of ["desde", "hasta"]) {
+    const inp = $("#sq-" + k, pane);
+    inp.oninput = inp.onchange = () => { if (okDate(inp.value) && inp.value !== st[k]) { st[k] = inp.value; body(); } };
+    inp.onblur = () => { if (!okDate(inp.value)) inp.value = st[k]; };
+  }
+  body();
+  $("#sq-acc", pane).onclick = async (e) => {
+    if (e.target.id === "sq-incl") { st.desde = minPend; $("#sq-desde", pane).value = minPend; body(); }
+    else if (e.target.id === "sq-exp") exportCorte(items, `ingresos_vista_previa_${st.desde}_${st.hasta}`);
+    else if (e.target.id === "sq-gen") gen(e);
+  };
+  const gen = async (e) => {
     if (st.desde > st.hasta) return toast("La fecha desde no puede ser posterior a la fecha hasta", true);
     e.target.disabled = true;
     try {
