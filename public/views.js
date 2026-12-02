@@ -81,7 +81,7 @@ async function ficha(id) {
     const mine = d.cobros.filter((c) => c.estudiante_id === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
     const s = saldoPorEstudiante(mine)[id] || { debe: 0, pago: 0, saldo: 0 };
     html += `<div class="card kpi"><div class="l">Estado de cuenta</div><div class="v">${money(s.saldo)}</div><div class="n">cargado ${money(s.debe)} · pagado ${money(s.pago)}</div></div></div>
-      <h3 style="margin:.6rem 0">Movimientos</h3>${table("ficha-cob", [{ k: "fecha", t: "Fecha", render: (c) => fdate(c.fecha) }, { k: "libro", t: "Libro", render: (c) => (nMap[c.nivel_id] ? `L${c.libro} · ${esc(nMap[c.nivel_id].nombre)}` : c.libro ? "L" + c.libro : "") }, { k: "debe", t: "Cargo", num: true, render: (c) => (c.debe ? money(c.debe) : "") }, { k: "pago", t: "Pago", num: true, render: (c) => (c.pago ? money(c.pago) : "") }, { k: "tipo_pago", t: "Tipo" }, { k: "notas", t: "Notas" }], mine, { pageSize: 500 })}`;
+      <h3 style="margin:.6rem 0">Movimientos</h3>${table("ficha-cob", [{ k: "fecha", t: "Fecha", render: (c) => fdate(c.fecha) }, { k: "libro", t: "Libro", render: (c) => (nMap[c.nivel_id] ? `L${c.libro} · ${esc(nMap[c.nivel_id].nombre)}` : c.libro ? "L" + c.libro : "") }, { k: "debe", t: "Cargo", num: true, render: (c) => (c.debe ? money(c.debe) : "") }, { k: "pago", t: "Pago", num: true, render: (c) => (c.pago ? money(c.pago) : "") }, { k: "tipo_pago", t: "Tipo" }, { k: "notas", t: "Notas" }, { k: "img", t: "Comp.", render: (c) => (c.imagen ? `<button class="btn sm" data-fimg="${esc(c.id)}" title="Ver comprobante">📎</button>` : "") }], mine, { pageSize: 500 })}`;
   } else html += "</div>";
   const cur = d.cursos.filter((c) => c.estudiante_id === id).sort((a, b) => b.anio - a.anio || a.curso.localeCompare(b.curso));
   if (cur.length) {
@@ -90,6 +90,12 @@ async function ficha(id) {
   }
   const m = modal("Ficha del estudiante", html + `<div class="actions noprint" style="justify-content:flex-end;margin-top:1rem"><button class="btn" id="prt">Imprimir / PDF</button></div>`, { wide: true, onClose: () => { if (location.hash.startsWith("#/estudiantes/")) history.replaceState(null, "", "#/estudiantes"); } });
   $("#prt", m.el).onclick = () => { document.body.classList.add("printing"); window.print(); };
+  m.el.addEventListener("click", (ev) => {
+    const bt = ev.target.closest("[data-fimg]"); if (!bt || !d.cobros) return;
+    const c = d.cobros.find((x) => x.id === bt.dataset.fimg); if (!c) return;
+    const mm = modal(`Comprobante · ${esc(e.nombre)} · ${fdate(c.fecha)}`, `<div style="text-align:center"><img alt="Comprobante" src="${imgUrl(c.imagen)}" style="max-width:100%;max-height:70vh;border-radius:8px"><p class="empty hidden">Esta imagen aún no se ha cargado. Usa «Importar comprobantes».</p></div><p style="color:var(--muted);font-size:.85rem;margin-top:.6rem">${money(c.pago || c.debe)} · ${esc(imgName(c.imagen))}</p>`, { wide: true });
+    const im = $("img", mm.el); im.onerror = () => { im.classList.add("hidden"); $(".empty", mm.el).classList.remove("hidden"); };
+  });
   window.addEventListener("afterprint", () => document.body.classList.remove("printing"), { once: true });
 }
 
